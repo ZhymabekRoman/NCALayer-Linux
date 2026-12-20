@@ -119,20 +119,27 @@ Or find "NCALayer" in your application menu (under the "Network" section).
 
 ## Installing the NCA RK certificates
 
-The NCA certificates are installed **automatically** during package installation
-for every existing user on the system.
+The browser talks to NCALayer over `wss://127.0.0.1:13579`. NCALayer's certificate
+for that address is issued by the NCA RK, so the browser has to trust it.
 
-To reinstall the certificates manually:
+Certificates are **not** installed automatically. Start NCALayer, then run as your
+user:
 
 **Distribution packages:**
 ```bash
-ncalayer-install-certs
+ncalayer-install-certs           # trust only NCALayer's 127.0.0.1 certificate
+ncalayer-install-certs --roots   # trust the NCA root and intermediate as CAs
 ```
 
 **AppImage:**
 ```bash
-./NCALayer-x86_64.AppImage --install-certs
+./NCALayer-x86_64.AppImage --install-certs [--roots]
 ```
+
+The default mode trusts exactly one certificate, for `127.0.0.1`/`localhost`.
+`--roots` makes the browser accept any site certificate issued by the NCA RK;
+choose it only if you need that. Re-run the default mode when NCALayer updates
+its certificate.
 
 Certificates are installed into Firefox, Chrome, Chromium and any other browser
 that uses NSS databases.
@@ -142,7 +149,9 @@ that uses NSS databases.
 ### Distribution packages
 
 **Debian/Ubuntu and Arch Linux** (~12 MB):
-- **Java 8 JRE** (installed automatically as a dependency)
+- **Java 8 JRE with JavaFX** (installed automatically as a dependency). On Arch,
+  `jre8-openjdk` has no JavaFX and NCALayer fails with
+  `NoClassDefFoundError: javafx/application/Platform`; use e.g. `zulu-jre8-fx` (AUR)
 - **certutil** (from the nss-tools / libnss3-tools package)
 - Optional: pcscd and libpcsclite for smart card support
 
@@ -158,9 +167,10 @@ that uses NSS databases.
 ## Compatibility with newer Java versions
 
 NCALayer is designed for Java 8 and works best with that version. If you have a
-newer Java (17+) installed, the application adds the
+newer Java (17+) installed, the launcher adds the
 `-Djava.security.manager=allow` flag to work around the deprecated Security
-Manager.
+Manager. On Java 8 the flag is not passed: there it fails with
+`Could not create SecurityManager: allow`.
 
 **Important:** Starting with Java 18 the Security Manager is disabled by
 default, and from JDK 24 it is removed entirely
