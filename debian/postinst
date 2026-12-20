@@ -9,27 +9,11 @@ case "$1" in
         echo "========================================"
         echo ""
 
-        # Automatically install certificates for all users
-        echo "Installing NCA certificates for all users..."
-        echo ""
+        echo "NCA certificates are not installed automatically any more."
+        echo "Start ncalayer, then run as your user:"
+        echo "  ncalayer-install-certs           # trust only NCALayer's 127.0.0.1 certificate"
+        echo "  ncalayer-install-certs --roots   # old behaviour: trust NCA roots for all sites"
 
-        # Install certificates for each user with a home directory
-        for user_home in /home/*; do
-            if [ -d "$user_home" ]; then
-                username=$(basename "$user_home")
-
-                # Check if user exists and has a valid shell
-                if id "$username" >/dev/null 2>&1; then
-                    echo "Installing certificates for user: $username"
-
-                    # Run certificate installer as the user
-                    su - "$username" -c "/usr/bin/ncalayer-install-certs" 2>/dev/null || true
-                fi
-            fi
-        done
-
-        echo ""
-        echo "Certificate installation completed."
         echo ""
         echo "To start NCALayer:"
         echo "  ncalayer"

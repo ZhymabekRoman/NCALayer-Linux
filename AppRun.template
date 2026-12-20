@@ -10,7 +10,8 @@ case "$1" in
     --install-certs)
         echo "Running NCA Certificate Installer..."
         echo ""
-        exec "$APPDIR/usr/bin/install-certs.sh"
+        shift
+        exec "$APPDIR/usr/bin/install-certs.sh" "$@"
         ;;
     --help)
         echo "NCALayer - Digital Signature Application"

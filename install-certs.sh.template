@@ -8,6 +8,11 @@
 
 set -e
 
+# --roots: old behaviour, trust NCA root and intermediate as CAs for every site.
+# Default: trust only NCALayer's own 127.0.0.1 certificate (NCALayer must be running).
+MODE=localhost
+[ "$1" = "--roots" ] && MODE=roots
+
 # Embedded certificates (base64 encoded)
 # These will be replaced during build
 ROOT_CERT_BASE64="@@ROOT_CERT_BASE64@@"
@@ -60,60 +65,46 @@ if ! command -v certutil >/dev/null 2>&1; then
     exit 1
 fi
 
-echo "Installing NCA certificates to browser databases..."
+if [ "$MODE" = localhost ]; then
+    LEAF_CERT="$TEMP_DIR/ncalayer-localhost.pem"
+    if ! echo | openssl s_client -connect 127.0.0.1:13579 2>/dev/null | openssl x509 -outform pem > "$LEAF_CERT" 2>/dev/null; then
+        echo -e "${RED}Error: NCALayer is not running on 127.0.0.1:13579${NC}"
+        echo "Start ncalayer and run this script again, or use --roots."
+        exit 1
+    fi
+    CERTS=("$LEAF_CERT|NCALayer localhost|P,,")
+else
+    CERTS=("$ROOT_CERT|root_rsa.cer|TCu,Cu," "$NCA_CERT|nca_rsa.cer|TCu,Cu,")
+fi
+
+echo "Installing certificates to browser databases..."
 echo ""
 
 INSTALLED_COUNT=0
 DB_COUNT=0
 
-# Install to cert8.db (old NSS database format - Firefox/Chrome legacy)
-echo "Searching for cert8.db (legacy NSS databases)..."
+install_to() {
+    local db="$1"
+    DB_COUNT=$((DB_COUNT + 1))
+    echo "  Found: ${db#*:}"
+    for entry in "${CERTS[@]}"; do
+        IFS='|' read -r file name trust <<< "$entry"
+        if certutil -A -n "$name" -t "$trust" -i "$file" -d "$db" 2>/dev/null; then
+            INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
+            echo -e "    ${GREEN}✓${NC} Installed $name"
+        else
+            echo -e "    ${YELLOW}⚠${NC} $name (may already exist)"
+        fi
+    done
+}
+
+# cert8.db: legacy NSS databases, cert9.db: modern ones (Firefox, Chrome)
+echo "Searching for NSS databases..."
 for certDB in $(find ~/ -name "cert8.db" 2>/dev/null); do
-    certdir=$(dirname "$certDB")
-    DB_COUNT=$((DB_COUNT + 1))
-    echo "  Found: $certdir"
-
-    # Install root certificate
-    if certutil -A -n "root_rsa.cer" -t "TCu,Cu," -i "$ROOT_CERT" -d "dbm:$certdir" 2>/dev/null; then
-        INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
-        echo -e "    ${GREEN}✓${NC} Installed root_rsa.cer"
-    else
-        echo -e "    ${YELLOW}⚠${NC} root_rsa.cer (may already exist)"
-    fi
-
-    # Install NCA certificate
-    if certutil -A -n "nca_rsa.cer" -t "TCu,Cu," -i "$NCA_CERT" -d "dbm:$certdir" 2>/dev/null; then
-        INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
-        echo -e "    ${GREEN}✓${NC} Installed nca_rsa.cer"
-    else
-        echo -e "    ${YELLOW}⚠${NC} nca_rsa.cer (may already exist)"
-    fi
+    install_to "dbm:$(dirname "$certDB")"
 done
-
-echo ""
-
-# Install to cert9.db (new NSS database format - Firefox/Chrome modern)
-echo "Searching for cert9.db (modern NSS databases)..."
 for certDB in $(find ~/ -name "cert9.db" 2>/dev/null); do
-    certdir=$(dirname "$certDB")
-    DB_COUNT=$((DB_COUNT + 1))
-    echo "  Found: $certdir"
-
-    # Install root certificate
-    if certutil -A -n "root_rsa.cer" -t "TCu,Cu," -i "$ROOT_CERT" -d "sql:$certdir" 2>/dev/null; then
-        INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
-        echo -e "    ${GREEN}✓${NC} Installed root_rsa.cer"
-    else
-        echo -e "    ${YELLOW}⚠${NC} root_rsa.cer (may already exist)"
-    fi
-
-    # Install NCA certificate
-    if certutil -A -n "nca_rsa.cer" -t "TCu,Cu," -i "$NCA_CERT" -d "sql:$certdir" 2>/dev/null; then
-        INSTALLED_COUNT=$((INSTALLED_COUNT + 1))
-        echo -e "    ${GREEN}✓${NC} Installed nca_rsa.cer"
-    else
-        echo -e "    ${YELLOW}⚠${NC} nca_rsa.cer (may already exist)"
-    fi
+    install_to "sql:$(dirname "$certDB")"
 done
 
 echo ""
