@@ -15,7 +15,11 @@ if [ ! -x "$JAVA" ]; then
 fi
 
 # Auto-detect PCSC library for smart card support
-JAVA_ARGS="-Djava.security.manager=allow"
+# "allow" exists since Java 12; Java 8 takes it as a SecurityManager class name and fails
+JAVA_ARGS=""
+if ! "$JAVA" -version 2>&1 | grep -q 'version "1\.8'; then
+    JAVA_ARGS="-Djava.security.manager=allow"
+fi
 if command -v pkg-config >/dev/null 2>&1; then
     PCSC_LIB=$(pkg-config --variable=libdir libpcsclite 2>/dev/null)/libpcsclite.so.1
     if [ -n "$PCSC_LIB" ] && [ -r "$PCSC_LIB" ]; then
